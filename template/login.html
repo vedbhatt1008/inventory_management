@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login – Smart Inventory Detection</title>
+  <meta name="description" content="Sign in to Smart Inventory Detection — AI-powered shelf analysis.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet">
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg: #0b0f1a;
+      --surface: #111827;
+      --card: #1a2236;
+      --border: #1f2d45;
+      --accent: #3b82f6;
+      --accent2: #8b5cf6;
+      --success: #10b981;
+      --danger: #ef4444;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --glow: rgba(59, 130, 246, .18);
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px;
+      overflow-x: hidden;
+    }
+
+    /* Animated grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 40px 40px;
+      opacity: .3;
+    }
+
+    /* ── Logo / Brand ─────────────────────── */
+    .brand {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    .brand-logo {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.7rem;
+      margin: 0 auto 14px;
+      box-shadow: 0 0 32px rgba(59, 130, 246, .35);
+      animation: float 3s ease-in-out infinite;
+    }
+
+    @keyframes float {
+
+      0%,
+      100% {
+        transform: translateY(0);
+      }
+
+      50% {
+        transform: translateY(-5px);
+      }
+    }
+
+    .brand h1 {
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: -.02em;
+      background: linear-gradient(135deg, #e2e8f0, #94a3b8);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .brand p {
+      font-size: .82rem;
+      color: var(--muted);
+      margin-top: 5px;
+    }
+
+    /* ── Card ─────────────────────────────── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 36px 36px 32px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, .5);
+    }
+
+    /* ── Tab switcher ─────────────────────── */
+    .tab-row {
+      display: flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 28px;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 9px 0;
+      border: none;
+      border-radius: 9px;
+      font-size: .88rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: transparent;
+      color: var(--muted);
+      transition: all .2s;
+      font-family: inherit;
+    }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      box-shadow: 0 0 16px var(--glow);
+    }
+
+    /* ── Form panels ──────────────────────── */
+    .form-panel {
+      display: none;
+    }
+
+    .form-panel.active {
+      display: block;
+    }
+
+    .form-title {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .form-sub {
+      font-size: .8rem;
+      color: var(--muted);
+      margin-bottom: 22px;
+    }
+
+    /* ── Field ────────────────────────────── */
+    .field {
+      margin-bottom: 16px;
+    }
+
+    .field label {
+      display: block;
+      font-size: .77rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      margin-bottom: 7px;
+    }
+
+    .input-wrap {
+      position: relative;
+    }
+
+    .input-wrap .icon {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 1rem;
+      pointer-events: none;
+      opacity: .55;
+    }
+
+    .input-wrap input {
+      width: 100%;
+      padding: 12px 14px 12px 40px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-size: .92rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color .2s, box-shadow .2s;
+    }
+
+    .input-wrap input::placeholder {
+      color: var(--muted);
+    }
+
+    .input-wrap input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, .15);
+    }
+
+    /* show/hide password toggle */
+    .eye-btn {
+      position: absolute;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 1rem;
+      color: var(--muted);
+      padding: 4px;
+      transition: color .2s;
+    }
+
+    .eye-btn:hover {
+      color: var(--accent);
+    }
+
+    /* ── Forgot link ──────────────────────── */
+    .forgot {
+      text-align: right;
+      margin-top: -8px;
+      margin-bottom: 20px;
+    }
+
+    .forgot a {
+      font-size: .78rem;
+      color: var(--muted);
+      text-decoration: none;
+      transition: color .2s;
+    }
+
+    .forgot a:hover {
+      color: var(--accent);
+    }
+
+    /* ── Submit button ────────────────────── */
+    .submit-btn {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      font-size: .95rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      letter-spacing: .02em;
+      box-shadow: 0 0 20px var(--glow);
+      transition: transform .2s, box-shadow .2s, opacity .2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .submit-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 0 32px var(--glow);
+    }
+
+    .submit-btn:active {
+      transform: translateY(0);
+    }
+
+    /* ── Spinner ──────────────────────────── */
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255, 255, 255, .35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .65s linear infinite;
+      display: none;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    /* ── Divider ──────────────────────────── */
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 20px 0;
+      font-size: .75rem;
+      color: var(--muted);
+    }
+
+    .divider::before,
+    .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* ── Error / Success banners ──────────── */
+    .banner {
+      border-radius: 9px;
+      padding: 10px 14px;
+      font-size: .83rem;
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    .banner.error {
+      background: rgba(239, 68, 68, .12);
+      border: 1px solid rgba(239, 68, 68, .35);
+      color: #fca5a5;
+    }
+
+    .banner.success {
+      background: rgba(16, 185, 129, .12);
+      border: 1px solid rgba(16, 185, 129, .35);
+      color: #6ee7b7;
+    }
+
+    /* ── Password strength bar ────────────── */
+    .strength-wrap {
+      margin-top: 6px;
+    }
+
+    .strength-track {
+      height: 4px;
+      background: var(--border);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .strength-fill {
+      height: 100%;
+      border-radius: 99px;
+      width: 0%;
+      transition: width .3s, background .3s;
+    }
+
+    .strength-label {
+      font-size: .72rem;
+      color: var(--muted);
+      margin-top: 5px;
+    }
+
+    /* ── Footer ───────────────────────────── */
+    .page-footer {
+      margin-top: 28px;
+      font-size: .76rem;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    /* ── Creator credit ───────────────────── */
+    .creator-credit {
+      position: fixed;
+      bottom: 10px;
+      right: 14px;
+      font-size: .65rem;
+      color: var(--muted);
+      opacity: .55;
+      letter-spacing: .02em;
+      pointer-events: none;
+      user-select: none;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Brand -->
+  <div class="brand">
+    <div class="brand-logo">🧠</div>
+    <h1>Smart Inventory Management System</h1>
+    <p>AI-powered shelf detection system </p>
+  </div>
+
+  <!-- <div class="card">Detect different items using ai base system, live and image detection is available </div> -->
+
+  <!-- Card -->
+  <div class="card">
+
+    <!-- Tab switcher removed for simplicity -->
+
+    <!-- LOGIN PANEL -->
+    <div class="form-panel active" id="panel-login">
+      <div class="form-title">Welcome back 👋</div>
+      <div class="form-sub">Enter your credentials to continue</div>
+
+      {% if error %}
+      <div class="banner error" style="display:block">⚠️ {{ error }}</div>
+      {% endif %}
+
+      <form id="login-form" method="POST" action="/login">
+
+        <div class="field">
+          <label for="login-username">Username</label>
+          <div class="input-wrap">
+            <span class="icon">👤</span>
+            <input type="text" id="login-username" name="username" placeholder="Enter your username"
+              autocomplete="username" required>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="login-password">Password</label>
+          <div class="input-wrap">
+            <span class="icon">🔒</span>
+            <input type="password" id="login-password" name="password" placeholder="Enter your password"
+              autocomplete="current-password" required>
+            <button type="button" class="eye-btn" id="login-eye"
+              onclick="toggleEye('login-password','login-eye')">👁️</button>
+          </div>
+        </div>
+
+        <button class="submit-btn" type="submit" id="login-btn">
+          <span id="login-btn-text">Sign In</span>
+        </button>
+
+      </form>
+    </div>
+
+  </div>
+
+  <div class="page-footer">Smart Inventory · AI-powered shelf detection</div>
+
+  <div class="creator-credit">Created by Ved Bhatt</div>
+
+  <script>
+    function toggleEye(inputId, btnId) {
+      const input = document.getElementById(inputId);
+      const btn = document.getElementById(btnId);
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+      btn.textContent = isHidden ? '🙈' : '👁️';
+    }
+  </script>
+
+</body>
+
+</html>

@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Webcam Detection</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            min-height: 100vh;
+            background: #0a0a0f;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            color: #fff;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+
+        .header h1 {
+            font-size: 2rem;
+            font-weight: 700;
+            background: linear-gradient(90deg, #4fc3f7, #81d4fa);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 1px;
+        }
+
+        .header p {
+            color: #90a4ae;
+            font-size: 0.9rem;
+            margin-top: 6px;
+        }
+
+        /* Controls row */
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 18px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        select#model-select,
+        select#sector-select {
+            background: rgba(255, 255, 255, 0.08);
+            color: #fff;
+            border: 1px solid rgba(79, 195, 247, 0.4);
+            border-radius: 8px;
+            padding: 9px 14px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            outline: none;
+            appearance: none;
+            -webkit-appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='%234fc3f7'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+            padding-right: 32px;
+        }
+
+        select#sector-select option,
+        select#model-select option {
+            background: #1a1a2e;
+            color: #fff;
+        }
+
+        button#toggle-btn {
+            padding: 9px 24px;
+            border-radius: 8px;
+            border: none;
+            font-size: 0.92rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+            letter-spacing: 0.5px;
+        }
+
+        button#toggle-btn.start {
+            background: linear-gradient(135deg, #4fc3f7, #0288d1);
+            color: #fff;
+        }
+
+        button#toggle-btn.stop {
+            background: linear-gradient(135deg, #ef5350, #b71c1c);
+            color: #fff;
+        }
+
+        button#toggle-btn:hover {
+            transform: scale(1.04);
+        }
+
+        /* Status bar */
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 16px;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 8px 18px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+        }
+
+        .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #555;
+            transition: background 0.3s;
+        }
+
+        .dot.active {
+            background: #4caf50;
+            animation: pulse 1.5s infinite;
+        }
+
+        .dot.stopped {
+            background: #ef5350;
+            animation: none;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+
+            50% {
+                opacity: 0.5;
+                transform: scale(1.3);
+            }
+        }
+
+        /* Feed */
+        .feed-wrapper {
+            position: relative;
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: 0 0 40px rgba(79, 195, 247, 0.2), 0 8px 32px rgba(0, 0, 0, 0.6);
+            border: 2px solid rgba(79, 195, 247, 0.3);
+            background: #111;
+            min-width: 320px;
+            min-height: 180px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #video-feed {
+            display: block;
+            max-width: 90vw;
+            max-height: 70vh;
+            width: 720px;
+            height: auto;
+        }
+
+        #placeholder {
+            color: #546e7a;
+            font-size: 1rem;
+            text-align: center;
+            padding: 60px 40px;
+            line-height: 1.6;
+        }
+
+        #placeholder span {
+            font-size: 2.5rem;
+            display: block;
+            margin-bottom: 10px;
+        }
+
+        .badge {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(79, 195, 247, 0.4);
+            color: #4fc3f7;
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 6px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            display: none;
+        }
+
+        .model-badge {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(129, 212, 250, 0.4);
+            color: #81d4fa;
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 6px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            display: none;
+        }
+
+        .nav {
+            margin-top: 24px;
+        }
+
+        .nav a {
+            color: #4fc3f7;
+            text-decoration: none;
+            font-size: 0.88rem;
+            padding: 8px 20px;
+            border: 1px solid rgba(79, 195, 247, 0.4);
+            border-radius: 8px;
+            transition: background 0.2s;
+        }
+
+        .nav a:hover {
+            background: rgba(79, 195, 247, 0.1);
+        }
+
+        .nav a.logout {
+            color: #fca5a5;
+            border-color: rgba(239, 68, 68, 0.4);
+            background: rgba(239, 68, 68, 0.08);
+        }
+        .nav a.logout:hover {
+            background: rgba(239, 68, 68, 0.18);
+            border-color: rgba(239, 68, 68, 0.6);
+            color: #ff8080;
+        }
+
+        /* Creator credit */
+        .creator-credit {
+            position: fixed;
+            bottom: 10px;
+            right: 14px;
+            font-size: .65rem;
+            color: #64748b;
+            opacity: .55;
+            letter-spacing: .02em;
+            pointer-events: none;
+            user-select: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="header">
+        <h1>🎥 Live Webcam Detection</h1>
+        <p>Real-time object detection using YOLO</p>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+        <label style="font-size:.85rem; color:#90a4ae; margin-right:4px;">Sector:</label>
+        <select id="sector-select">
+            <option value="all">🏪 All Sectors</option>
+            <option value="soft_drink">🥤 Soft Drink</option>
+            <option value="packed_food">🍟 Packed Food</option>
+            <option value="washing">🧴 Washing</option>
+        </select>
+        <button id="toggle-btn" class="start" onclick="toggleCamera()">&#9654; Start Camera</button>
+    </div>
+
+    <!-- Status -->
+    <div class="status-bar">
+        <div class="dot" id="status-dot"></div>
+        <span id="status-text">Camera off — click Start Camera to begin</span>
+    </div>
+
+    <!-- Feed -->
+    <div class="feed-wrapper" id="feed-wrapper">
+        <div id="placeholder">
+            <span>📷</span>
+            Press <strong>Start Camera</strong> to begin<br>
+            <small style="color:#546e7a; font-size:.8rem;">🤖 All models detect automatically</small>
+        </div>
+        <img id="video-feed" src="" alt="Live webcam feed" style="display:none;">
+        <div class="badge" id="live-badge">⚡ Live</div>
+        <div class="model-badge" id="model-badge"></div>
+    </div>
+
+    <div class="nav">
+        <a href="/object-detection/">← Switch to Image Detection</a>
+        <a href="/logout" class="logout" id="btn-logout">🚪 Logout</a>
+    </div>
+
+    <div class="creator-credit">Created by Ved Bhatt</div>
+
+    <script>
+        let running = false;
+
+        const MODEL_LABELS = {
+            emptyspace: 'Empty Space',
+            cocacola: 'Coca-Cola',
+            chocolet: 'Chocolet'
+        };
+
+        function toggleCamera() {
+            if (!running) {
+                startCamera();
+            } else {
+                stopCamera();
+            }
+        }
+
+        function startCamera() {
+            const feed   = document.getElementById('video-feed');
+            const ph     = document.getElementById('placeholder');
+            const btn    = document.getElementById('toggle-btn');
+            const dot    = document.getElementById('status-dot');
+            const txt    = document.getElementById('status-text');
+            const badge  = document.getElementById('live-badge');
+            const mbadge = document.getElementById('model-badge');
+            const sector = document.getElementById('sector-select').value;
+
+            const SECTOR_LABELS = {
+                all:         '🏪 All Sectors',
+                soft_drink:  '🥤 Soft Drink',
+                packed_food: '🍟 Packed Food',
+                washing:     '🧴 Washing',
+            };
+
+            feed.src = '/video_feed?sector=' + sector + '&t=' + Date.now();
+            feed.style.display = 'block';
+            ph.style.display   = 'none';
+            badge.style.display  = 'block';
+            mbadge.style.display = 'block';
+            mbadge.textContent   = SECTOR_LABELS[sector] || sector;
+
+            btn.textContent  = '⏹ Stop Camera';
+            btn.className    = 'stop';
+            dot.className    = 'dot active';
+            txt.textContent  = 'Camera active — ' + (SECTOR_LABELS[sector] || sector) + ' sector';
+            running = true;
+
+            // Handle broken stream
+            feed.onerror = function () {
+                txt.textContent = '⚠️ Stream error — check server';
+                dot.className = 'dot stopped';
+            };
+        }
+
+        function stopCamera() {
+            const feed = document.getElementById('video-feed');
+            const ph = document.getElementById('placeholder');
+            const btn = document.getElementById('toggle-btn');
+            const dot = document.getElementById('status-dot');
+            const txt = document.getElementById('status-text');
+            const badge = document.getElementById('live-badge');
+            const mbadge = document.getElementById('model-badge');
+
+            // Stop the stream by clearing src
+            feed.src = '';
+            feed.style.display = 'none';
+            ph.style.display = 'block';
+            badge.style.display = 'none';
+            mbadge.style.display = 'none';
+
+            btn.textContent = '▶ Start Camera';
+            btn.className = 'start';
+            dot.className = 'dot stopped';
+            txt.textContent = 'Camera stopped';
+            running = false;
+        }
+    </script>
+
+</body>
+
+</html>

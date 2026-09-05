@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Inventory Detection</title>
+    <meta name="description" content="AI-powered inventory detection system using ensemble object detection models.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <style>
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --bg: #0b0f1a;
+            --surface: #111827;
+            --card: #1a2236;
+            --border: #1f2d45;
+            --accent: #3b82f6;
+            --accent2: #8b5cf6;
+            --success: #10b981;
+            --text: #e2e8f0;
+            --muted: #64748b;
+            --glow: rgba(59, 130, 246, .18);
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 32px 20px;
+            overflow-x: hidden;
+        }
+
+        /* Animated grid background */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            background-image:
+                linear-gradient(var(--border) 1px, transparent 1px),
+                linear-gradient(90deg, var(--border) 1px, transparent 1px);
+            background-size: 40px 40px;
+            opacity: .3;
+        }
+
+        /* Hero */
+        .hero {
+            text-align: center;
+            margin-bottom: 56px;
+        }
+
+        .logo {
+            width: 64px;
+            height: 64px;
+            border-radius: 18px;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            margin: 0 auto 20px;
+            box-shadow: 0 0 36px rgba(59, 130, 246, .35);
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+
+            0%,
+            100% {
+                transform: translateY(0);
+            }
+
+            50% {
+                transform: translateY(-6px);
+            }
+        }
+
+        .hero h1 {
+            font-size: clamp(1.8rem, 4vw, 2.8rem);
+            font-weight: 800;
+            letter-spacing: -.03em;
+            background: linear-gradient(135deg, #e2e8f0, #94a3b8);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 12px;
+        }
+
+        .hero p {
+            font-size: .95rem;
+            color: var(--muted);
+            max-width: 420px;
+            margin: 0 auto;
+            line-height: 1.6;
+        }
+
+        .badge-row {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            margin-top: 16px;
+            flex-wrap: wrap;
+        }
+
+        .badge {
+            font-size: .72rem;
+            font-weight: 600;
+            padding: 4px 12px;
+            border-radius: 20px;
+            background: var(--glow);
+            color: var(--accent);
+            border: 1px solid rgba(59, 130, 246, .3);
+            letter-spacing: .04em;
+        }
+
+        .badge.green {
+            background: rgba(16, 185, 129, .12);
+            color: #34d399;
+            border-color: rgba(16, 185, 129, .3);
+        }
+
+        .badge.purple {
+            background: rgba(139, 92, 246, .12);
+            color: #a78bfa;
+            border-color: rgba(139, 92, 246, .3);
+        }
+
+        /* Nav cards */
+        .nav-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 24px;
+            width: 100%;
+            max-width: 680px;
+        }
+
+        .nav-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 22px;
+            padding: 36px 32px;
+            text-decoration: none;
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 12px;
+            position: relative;
+            overflow: hidden;
+            transition: transform .25s, border-color .25s, box-shadow .25s;
+            cursor: pointer;
+        }
+
+        .nav-card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: var(--card-glow, var(--glow));
+            opacity: 0;
+            transition: opacity .25s;
+        }
+
+        .nav-card:hover {
+            transform: translateY(-4px);
+            border-color: var(--card-border, var(--accent));
+            box-shadow: 0 0 40px var(--card-shadow, var(--glow));
+        }
+
+        .nav-card:hover::before {
+            opacity: 1;
+        }
+
+        .nav-card:active {
+            transform: translateY(-1px);
+        }
+
+        /* Webcam card */
+        .card-webcam {
+            --card-glow: rgba(79, 195, 247, .08);
+            --card-border: #4fc3f7;
+            --card-shadow: rgba(79, 195, 247, .25);
+        }
+
+        /* Stats card */
+        .card-stats {
+            --card-glow: rgba(139, 92, 246, .08);
+            --card-border: #8b5cf6;
+            --card-shadow: rgba(139, 92, 246, .25);
+        }
+
+        .card-icon {
+            width: 52px;
+            height: 52px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            flex-shrink: 0;
+        }
+
+        .card-webcam .card-icon {
+            background: rgba(79, 195, 247, .15);
+        }
+
+        .card-stats .card-icon {
+            background: rgba(139, 92, 246, .15);
+        }
+
+        .card-title {
+            font-size: 1.2rem;
+            font-weight: 700;
+            letter-spacing: -.01em;
+        }
+
+        .card-desc {
+            font-size: .85rem;
+            color: var(--muted);
+            line-height: 1.55;
+        }
+
+        .card-arrow {
+            margin-top: 8px;
+            font-size: .85rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: gap .2s;
+        }
+
+        .card-webcam .card-arrow {
+            color: #4fc3f7;
+        }
+
+        .card-stats .card-arrow {
+            color: #a78bfa;
+        }
+
+        .nav-card:hover .card-arrow {
+            gap: 10px;
+        }
+
+        /* Footer */
+        .footer {
+            margin-top: 52px;
+            font-size: .78rem;
+            color: var(--muted);
+            text-align: center;
+            line-height: 1.8;
+        }
+
+        /* Creator credit */
+        .creator-credit {
+            position: fixed;
+            bottom: 10px;
+            right: 14px;
+            font-size: .65rem;
+            color: var(--muted);
+            opacity: .55;
+            letter-spacing: .02em;
+            pointer-events: none;
+            user-select: none;
+        }
+
+        /* Logout button */
+        .logout-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            margin-top: 24px;
+            padding: 9px 22px;
+            border-radius: 10px;
+            border: 1px solid rgba(239, 68, 68, .35);
+            background: rgba(239, 68, 68, .08);
+            color: #fca5a5;
+            font-size: .85rem;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            transition: all .2s;
+        }
+
+        .logout-btn:hover {
+            background: rgba(239, 68, 68, .18);
+            border-color: rgba(239, 68, 68, .6);
+            color: #ff8080;
+            transform: translateY(-1px);
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Hero -->
+    <div class="hero">
+        <div class="logo">🧠</div>
+        <h1>Smart Inventory Management</h1>
+        <p>Ensemble AI detection running all models simultaneously — no manual selection needed.</p>
+        <div class="badge-row">
+            <span class="badge">🤖 All Models Active</span>
+            <!-- <span class="badge green">Empty Space · Coca-Cola · Chocolet</span> -->
+            <span class="badge purple">Ensemble Detection</span>
+        </div>
+    </div>
+
+    <!-- Navigation cards -->
+    <div class="nav-grid">
+
+        <a class="nav-card card-webcam" href="/video" id="nav-webcam">
+            <div class="card-icon">🎥</div>
+            <div class="card-title">Live Webcam</div>
+            <div class="card-desc">Real-time object detection from your webcam stream using all models simultaneously.
+            </div>
+            <div class="card-arrow">Open Webcam <span>→</span></div>
+        </a>
+
+        <a class="nav-card card-stats" href="/stat" id="nav-stats">
+            <div class="card-icon">📊</div>
+            <div class="card-title">Stats & Detection</div>
+            <div class="card-desc">Upload an image and get detailed detection counts, annotated results and history.
+            </div>
+            <div class="card-arrow">Open Stats <span>→</span></div>
+        </a>
+
+    </div>
+
+    <div class="footer">
+        Smart Inventory · AI-powered shelf detection<br>
+        All models run together automatically
+        <br>
+        <a href="/logout" class="logout-btn" id="btn-logout">🚪 Logout</a>
+    </div>
+
+    <div class="creator-credit">Created by Ved Bhatt</div>
+
+</body>
+
+</html>

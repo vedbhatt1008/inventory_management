@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>YOLOv8 Auto-Trainer · Clustering-Based Online Learning</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+/* ─── Reset & Base ─────────────────────────────────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#090d1a;
+  --surface:#0f1629;
+  --glass:rgba(255,255,255,0.04);
+  --glass-border:rgba(255,255,255,0.08);
+  --accent:#6c63ff;
+  --accent2:#00d4ff;
+  --accent3:#ff6b9d;
+  --green:#22d3a5;
+  --yellow:#f59e0b;
+  --red:#ef4444;
+  --text:#e2e8f0;
+  --muted:#64748b;
+  --radius:16px;
+  --radius-sm:10px;
+  --shadow:0 24px 48px rgba(0,0,0,0.5);
+}
+html{scroll-behavior:smooth}
+body{
+  font-family:'Inter',sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  min-height:100vh;
+  overflow-x:hidden;
+}
+
+/* ─── Background animation ─────────────────────────────────────────────────── */
+body::before{
+  content:'';
+  position:fixed;inset:0;
+  background:
+    radial-gradient(ellipse 80% 60% at 20% -10%,rgba(108,99,255,0.18) 0%,transparent 60%),
+    radial-gradient(ellipse 60% 50% at 80% 110%,rgba(0,212,255,0.12) 0%,transparent 60%),
+    radial-gradient(ellipse 50% 40% at 50% 50%,rgba(255,107,157,0.06) 0%,transparent 60%);
+  pointer-events:none;
+  z-index:0;
+}
+
+/* ─── Layout ───────────────────────────────────────────────────────────────── */
+.wrapper{position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:32px 24px 80px}
+
+/* ─── Header ───────────────────────────────────────────────────────────────── */
+header{text-align:center;margin-bottom:52px}
+.logo{display:inline-flex;align-items:center;gap:12px;margin-bottom:20px}
+.logo-icon{
+  width:52px;height:52px;border-radius:14px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  display:grid;place-items:center;font-size:24px;
+  box-shadow:0 0 30px rgba(108,99,255,0.4);
+}
+.logo-text{font-size:22px;font-weight:700;letter-spacing:-0.5px}
+h1{font-size:clamp(28px,5vw,44px);font-weight:800;letter-spacing:-1.5px;line-height:1.1;
+   background:linear-gradient(135deg,#fff 0%,var(--accent2) 60%,var(--accent) 100%);
+   -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:14px}
+.subtitle{color:var(--muted);font-size:16px;font-weight:400;max-width:560px;margin:0 auto}
+
+/* ─── Stepper ──────────────────────────────────────────────────────────────── */
+.stepper{display:flex;align-items:center;justify-content:center;gap:0;margin-bottom:48px;flex-wrap:wrap;gap:4px}
+.step-item{display:flex;align-items:center;gap:4px}
+.step-dot{
+  width:38px;height:38px;border-radius:50%;border:2px solid var(--glass-border);
+  display:grid;place-items:center;font-size:13px;font-weight:600;
+  color:var(--muted);background:var(--surface);
+  transition:all .4s cubic-bezier(.34,1.56,.64,1);position:relative;
+}
+.step-dot.active{border-color:var(--accent);color:#fff;background:var(--accent);box-shadow:0 0 20px rgba(108,99,255,0.5)}
+.step-dot.done{border-color:var(--green);color:var(--green);background:rgba(34,211,165,0.1)}
+.step-dot.done::after{content:'✓';position:absolute;font-size:14px}
+.step-dot.done span{display:none}
+.step-label{font-size:11px;color:var(--muted);font-weight:500;white-space:nowrap;margin-left:8px;display:none}
+@media(min-width:600px){.step-label{display:block}}
+.step-line{width:40px;height:2px;background:var(--glass-border);transition:background .4s;flex-shrink:0}
+.step-line.done{background:var(--green)}
+
+/* ─── Cards ────────────────────────────────────────────────────────────────── */
+.card{
+  background:var(--glass);
+  border:1px solid var(--glass-border);
+  border-radius:var(--radius);
+  padding:36px;
+  backdrop-filter:blur(20px);
+  box-shadow:var(--shadow);
+  transition:opacity .4s,transform .4s;
+}
+.card-title{font-size:20px;font-weight:700;margin-bottom:6px;letter-spacing:-.4px}
+.card-sub{color:var(--muted);font-size:14px;margin-bottom:28px}
+
+/* ─── Steps visibility ─────────────────────────────────────────────────────── */
+.step-panel{display:none}
+.step-panel.active{display:block;animation:fadeSlide .4s cubic-bezier(.34,1.2,.64,1)}
+@keyframes fadeSlide{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+
+/* ─── Drop zone ────────────────────────────────────────────────────────────── */
+#drop-zone{
+  border:2px dashed var(--glass-border);
+  border-radius:var(--radius);
+  padding:60px 32px;
+  text-align:center;
+  cursor:pointer;
+  transition:all .3s;
+  position:relative;
+}
+#drop-zone:hover,#drop-zone.dragover{
+  border-color:var(--accent);
+  background:rgba(108,99,255,0.06);
+}
+#drop-zone .dz-icon{font-size:52px;margin-bottom:16px;display:block}
+#drop-zone .dz-label{font-size:18px;font-weight:600;margin-bottom:8px}
+#drop-zone .dz-hint{color:var(--muted);font-size:13px}
+#file-input{position:absolute;inset:0;opacity:0;cursor:pointer}
+
+/* ─── Preview grid ─────────────────────────────────────────────────────────── */
+.img-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(100px,1fr));
+  gap:10px;
+  margin-top:20px;
+}
+.img-grid img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:var(--radius-sm);
+              border:1px solid var(--glass-border)}
+.img-count-badge{
+  display:inline-flex;align-items:center;gap:6px;
+  background:rgba(34,211,165,0.15);border:1px solid rgba(34,211,165,0.3);
+  color:var(--green);border-radius:24px;padding:6px 16px;
+  font-size:13px;font-weight:600;margin-top:16px;
+}
+
+/* ─── Cluster config ───────────────────────────────────────────────────────── */
+.config-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:600px){.config-grid{grid-template-columns:1fr}}
+
+.config-block{background:rgba(255,255,255,0.03);border:1px solid var(--glass-border);
+              border-radius:var(--radius-sm);padding:20px}
+.config-label{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;
+              letter-spacing:.8px;margin-bottom:12px;display:flex;align-items:center;gap:6px}
+
+/* ─── Range slider ─────────────────────────────────────────────────────────── */
+.slider-row{display:flex;align-items:center;gap:14px}
+input[type=range]{
+  flex:1;-webkit-appearance:none;appearance:none;
+  height:6px;border-radius:3px;cursor:pointer;
+  background:linear-gradient(to right,var(--accent) 0%,var(--accent) var(--pct,40%),var(--glass-border) var(--pct,40%));
+  outline:none;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:20px;height:20px;border-radius:50%;
+  background:var(--accent);border:3px solid var(--bg);
+  box-shadow:0 0 10px rgba(108,99,255,0.5);cursor:pointer;
+  transition:transform .2s;
+}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2)}
+.slider-val{font-size:22px;font-weight:700;color:var(--accent);min-width:36px;text-align:right}
+
+/* ─── Toggle (kmeans / dbscan) ─────────────────────────────────────────────── */
+.method-toggle{display:flex;background:rgba(0,0,0,0.3);border-radius:var(--radius-sm);padding:4px;gap:4px}
+.method-toggle button{
+  flex:1;padding:10px;border:none;border-radius:8px;cursor:pointer;
+  font-family:'Inter',sans-serif;font-size:13px;font-weight:600;
+  background:transparent;color:var(--muted);transition:all .3s;
+}
+.method-toggle button.active{background:var(--accent);color:#fff;box-shadow:0 4px 12px rgba(108,99,255,0.4)}
+
+/* ─── Buttons ──────────────────────────────────────────────────────────────── */
+.btn{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:12px 28px;border-radius:var(--radius-sm);border:none;
+  font-family:'Inter',sans-serif;font-size:14px;font-weight:600;
+  cursor:pointer;transition:all .25s;text-decoration:none;
+}
+.btn-primary{background:linear-gradient(135deg,var(--accent),#4f46e5);color:#fff;
+             box-shadow:0 8px 24px rgba(108,99,255,0.35)}
+.btn-primary:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 12px 32px rgba(108,99,255,0.5)}
+.btn-secondary{background:var(--glass);color:var(--text);border:1px solid var(--glass-border)}
+.btn-secondary:hover:not(:disabled){background:rgba(255,255,255,0.08)}
+.btn-green{background:linear-gradient(135deg,var(--green),#059669);color:#fff;
+           box-shadow:0 8px 24px rgba(34,211,165,0.3)}
+.btn-green:hover:not(:disabled){transform:translateY(-2px)}
+.btn-danger{background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none!important}
+.btn-lg{padding:16px 36px;font-size:16px;border-radius:14px}
+.btn-sm{padding:8px 16px;font-size:12px;border-radius:8px}
+.actions{display:flex;gap:12px;justify-content:flex-end;margin-top:28px;flex-wrap:wrap}
+
+/* ─── Cluster preview grid ─────────────────────────────────────────────────── */
+.cluster-grid{display:grid;gap:16px}
+.cluster-card{
+  background:rgba(255,255,255,0.03);
+  border:1px solid var(--glass-border);
+  border-radius:var(--radius-sm);
+  padding:18px;
+  display:flex;align-items:center;gap:18px;
+  transition:border-color .3s;
+}
+.cluster-card:hover{border-color:rgba(108,99,255,0.4)}
+.cluster-id{
+  width:40px;height:40px;border-radius:10px;display:grid;place-items:center;
+  font-size:14px;font-weight:700;flex-shrink:0;
+}
+.cluster-thumbs{display:flex;gap:6px;flex:1;overflow:hidden}
+.cluster-thumbs img{
+  width:70px;height:52px;object-fit:cover;border-radius:6px;
+  border:1px solid var(--glass-border);flex-shrink:0;
+}
+.cluster-name-input{
+  background:rgba(0,0,0,0.3);border:1px solid var(--glass-border);
+  border-radius:8px;padding:8px 12px;color:var(--text);
+  font-family:'Inter',sans-serif;font-size:13px;font-weight:500;
+  width:160px;outline:none;transition:border-color .3s;
+}
+.cluster-name-input:focus{border-color:var(--accent)}
+.cluster-count{font-size:11px;color:var(--muted);white-space:nowrap}
+
+/* ─── Training config ──────────────────────────────────────────────────────── */
+.train-config{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px}
+@media(max-width:600px){.train-config{grid-template-columns:1fr}}
+
+.form-group{display:flex;flex-direction:column;gap:8px}
+.form-label{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}
+.form-input{
+  background:rgba(0,0,0,0.3);border:1px solid var(--glass-border);
+  border-radius:var(--radius-sm);padding:11px 14px;color:var(--text);
+  font-family:'Inter',sans-serif;font-size:14px;outline:none;
+  transition:border-color .3s,box-shadow .3s;
+}
+.form-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(108,99,255,0.15)}
+.form-select{
+  background:rgba(0,0,0,0.3);border:1px solid var(--glass-border);
+  border-radius:var(--radius-sm);padding:11px 14px;color:var(--text);
+  font-family:'Inter',sans-serif;font-size:14px;outline:none;cursor:pointer;
+  transition:border-color .3s;
+}
+.form-select:focus{border-color:var(--accent)}
+option{background:#0f1629}
+
+/* ─── Progress / monitor ───────────────────────────────────────────────────── */
+.progress-wrap{margin:20px 0}
+.progress-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.progress-label{font-size:13px;font-weight:600}
+.progress-pct{font-size:24px;font-weight:800;color:var(--accent)}
+.progress-bar-bg{height:10px;background:rgba(255,255,255,0.06);border-radius:5px;overflow:hidden}
+.progress-bar{
+  height:100%;border-radius:5px;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));
+  transition:width .6s cubic-bezier(.4,0,.2,1);
+  box-shadow:0 0 12px rgba(108,99,255,0.5);
+  position:relative;overflow:hidden;
+}
+.progress-bar::after{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,0.15),transparent);
+  animation:shimmer 1.8s infinite;
+}
+@keyframes shimmer{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+
+.log-box{
+  background:rgba(0,0,0,0.4);border:1px solid var(--glass-border);
+  border-radius:var(--radius-sm);
+  padding:14px 16px;height:220px;overflow-y:auto;
+  font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.7;color:#94a3b8;
+  scroll-behavior:smooth;
+}
+.log-box .log-ok{color:var(--green)}
+.log-box .log-err{color:var(--red)}
+.log-box .log-ep{color:var(--accent2)}
+
+.status-badge{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:6px 14px;border-radius:20px;font-size:12px;font-weight:600;
+}
+.status-badge.running{background:rgba(108,99,255,0.2);color:var(--accent);border:1px solid rgba(108,99,255,0.3)}
+.status-badge.done{background:rgba(34,211,165,0.15);color:var(--green);border:1px solid rgba(34,211,165,0.3)}
+.status-badge.failed{background:rgba(239,68,68,0.15);color:var(--red);border:1px solid rgba(239,68,68,0.3)}
+.status-badge.pending{background:rgba(245,158,11,0.15);color:var(--yellow);border:1px solid rgba(245,158,11,0.3)}
+.pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;
+       animation:pulse 1.2s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}
+
+/* ─── Online learning panel ────────────────────────────────────────────────── */
+#online-panel{
+  margin-top:32px;
+  border-top:1px solid var(--glass-border);
+  padding-top:28px;
+}
+.online-drop{
+  border:2px dashed rgba(34,211,165,0.3);border-radius:var(--radius-sm);
+  padding:32px;text-align:center;cursor:pointer;transition:all .3s;
+  position:relative;
+}
+.online-drop:hover,#online-drop-zone.dragover{
+  border-color:var(--green);background:rgba(34,211,165,0.05)
+}
+#online-file-input{position:absolute;inset:0;opacity:0;cursor:pointer}
+
+/* ─── Stats row ────────────────────────────────────────────────────────────── */
+.stats-row{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+.stat-pill{
+  background:rgba(255,255,255,0.04);border:1px solid var(--glass-border);
+  border-radius:24px;padding:8px 18px;font-size:13px;
+  display:flex;align-items:center;gap:8px;
+}
+.stat-pill .val{font-weight:700;color:var(--accent2)}
+
+/* ─── Toast ────────────────────────────────────────────────────────────────── */
+#toast-wrap{position:fixed;bottom:32px;right:32px;display:flex;flex-direction:column;gap:10px;z-index:100}
+.toast{
+  background:var(--surface);border:1px solid var(--glass-border);
+  border-radius:var(--radius-sm);padding:14px 20px;
+  font-size:13px;font-weight:500;max-width:300px;
+  animation:toastIn .3s cubic-bezier(.34,1.56,.64,1);
+  box-shadow:0 8px 32px rgba(0,0,0,0.4);
+}
+.toast.success{border-color:rgba(34,211,165,0.4);color:var(--green)}
+.toast.error{border-color:rgba(239,68,68,0.4);color:var(--red)}
+.toast.info{border-color:rgba(108,99,255,0.4);color:var(--accent)}
+@keyframes toastIn{from{opacity:0;transform:translateX(50px)}to{opacity:1;transform:translateX(0)}}
+
+/* ─── Spinner ──────────────────────────────────────────────────────────────── */
+.spin{
+  display:inline-block;width:18px;height:18px;border-radius:50%;
+  border:2px solid rgba(255,255,255,0.2);border-top-color:#fff;
+  animation:spin .7s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ─── Cluster colors ───────────────────────────────────────────────────────── */
+.cc-0{background:rgba(108,99,255,0.2);color:#a5b4fc}
+.cc-1{background:rgba(0,212,255,0.15);color:#67e8f9}
+.cc-2{background:rgba(255,107,157,0.15);color:#f9a8d4}
+.cc-3{background:rgba(34,211,165,0.15);color:#6ee7b7}
+.cc-4{background:rgba(245,158,11,0.15);color:#fcd34d}
+.cc-5{background:rgba(239,68,68,0.15);color:#fca5a5}
+.cc-6{background:rgba(134,239,172,0.15);color:#86efac}
+.cc-7{background:rgba(196,181,253,0.15);color:#c4b5fd}
+.cc-8{background:rgba(253,186,116,0.15);color:#fdba74}
+.cc-9{background:rgba(165,243,252,0.15);color:#a5f3fc}
+
+/* ─── Info box ─────────────────────────────────────────────────────────────── */
+.info-box{
+  background:rgba(108,99,255,0.08);border:1px solid rgba(108,99,255,0.2);
+  border-radius:var(--radius-sm);padding:14px 18px;font-size:13px;
+  color:#a5b4fc;display:flex;align-items:flex-start;gap:10px;margin-bottom:20px;
+}
+.info-box .ib-icon{font-size:18px;flex-shrink:0;margin-top:1px}
+
+/* ─── Scrollbar ────────────────────────────────────────────────────────────── */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--glass-border);border-radius:3px}
+</style>
+</head>
+<body>
+
+<div class="wrapper">
+
+  <!-- ── Header ─────────────────────────────────────────────────────────── -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🧠</div>
+      <div class="logo-text">AutoTrainer</div>
+    </div>
+    <h1>Train YOLOv8 Without Labels</h1>
+    <p class="subtitle">Upload raw images → clustering auto-generates annotations → fine-tune a custom <code style="color:var(--accent2);font-family:'JetBrains Mono',monospace">.pt</code> model with online learning</p>
+  </header>
+
+  <!-- ── Stepper ────────────────────────────────────────────────────────── -->
+  <nav class="stepper" id="stepper">
+    <div class="step-item">
+      <div class="step-dot active" id="dot-1"><span>1</span></div>
+      <div class="step-label">Upload</div>
+    </div>
+    <div class="step-line" id="line-1"></div>
+    <div class="step-item">
+      <div class="step-dot" id="dot-2"><span>2</span></div>
+      <div class="step-label">Cluster</div>
+    </div>
+    <div class="step-line" id="line-2"></div>
+    <div class="step-item">
+      <div class="step-dot" id="dot-3"><span>3</span></div>
+      <div class="step-label">Configure</div>
+    </div>
+    <div class="step-line" id="line-3"></div>
+    <div class="step-item">
+      <div class="step-dot" id="dot-4"><span>4</span></div>
+      <div class="step-label">Train</div>
+    </div>
+  </nav>
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- Step 1 — Upload images                                                -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <div class="step-panel active" id="panel-1">
+    <div class="card">
+      <div class="card-title">📁 Upload Images</div>
+      <div class="card-sub">Drop product images — no labels or annotations required</div>
+
+      <div class="info-box">
+        <span class="ib-icon">💡</span>
+        <span>For best results, upload <strong>10+ images per product type</strong>. We support JPG, PNG, WebP, or a <code>.zip</code> folder containing images.</span>
+      </div>
+
+      <div id="drop-zone">
+        <input type="file" id="file-input" multiple accept=".jpg,.jpeg,.png,.webp,.zip"/>
+        <span class="dz-icon">📦</span>
+        <div class="dz-label">Drop images or a <code>.zip</code> here</div>
+        <div class="dz-hint">Or click to browse your files · JPG, PNG, WebP, ZIP supported</div>
+      </div>
+
+      <div id="preview-section" style="display:none">
+        <div class="img-count-badge">
+          <span>✅</span>
+          <span id="img-count-text">0 images ready</span>
+        </div>
+        <div class="img-grid" id="preview-grid"></div>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary btn-lg" id="btn-next-1" disabled onclick="goStep(2)">
+          Next: Configure Clustering →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- Step 2 — Cluster configuration                                        -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <div class="step-panel" id="panel-2">
+    <div class="card">
+      <div class="card-title">🔬 Configure Clustering</div>
+      <div class="card-sub">Choose how many product types are in your images and the clustering algorithm</div>
+
+      <div class="config-grid">
+        <div class="config-block">
+          <div class="config-label">🎯 Number of product types (K)</div>
+          <div class="slider-row">
+            <input type="range" id="k-slider" min="2" max="15" value="5"
+                   oninput="updateSlider(this,'k-val')"
+                   style="--pct:27%">
+            <div class="slider-val" id="k-val">5</div>
+          </div>
+          <div style="font-size:12px;color:var(--muted);margin-top:10px">
+            If unsure, use DBSCAN to auto-discover clusters
+          </div>
+        </div>
+
+        <div class="config-block">
+          <div class="config-label">⚙️ Clustering algorithm</div>
+          <div class="method-toggle">
+            <button class="active" id="btn-kmeans" onclick="setMethod('kmeans')">
+              K-Means<br><span style="font-size:10px;opacity:.65">Fast, fixed K</span>
+            </button>
+            <button id="btn-dbscan" onclick="setMethod('dbscan')">
+              DBSCAN<br><span style="font-size:10px;opacity:.65">Auto-detect K</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-secondary" onclick="goStep(1)">← Back</button>
+        <button class="btn btn-primary btn-lg" id="btn-analyze" onclick="runClustering()">
+          <span class="spin" id="analyze-spin" style="display:none"></span>
+          🔍 Analyze Images
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- Step 3 — Cluster preview & naming                                     -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <div class="step-panel" id="panel-3">
+    <div class="card">
+      <div class="card-title">🏷️ Review & Name Clusters</div>
+      <div class="card-sub">Each row is a product group found by the algorithm — rename them to meaningful class names</div>
+
+      <div class="stats-row" id="stats-row"></div>
+
+      <div class="cluster-grid" id="cluster-grid"></div>
+
+      <div class="actions">
+        <button class="btn btn-secondary" onclick="goStep(2)">← Re-cluster</button>
+        <button class="btn btn-primary btn-lg" onclick="goStep(4)">
+          Configure Training →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- Step 4 — Training config + progress monitor                           -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <div class="step-panel" id="panel-4">
+    <div class="card">
+      <div class="card-title">🚀 Train Your Model</div>
+      <div class="card-sub">Configure and launch YOLOv8 fine-tuning — runs in background, no need to stay on this page</div>
+
+      <div class="train-config" id="train-config-form">
+        <div class="form-group">
+          <label class="form-label">Model name</label>
+          <input type="text" class="form-input" id="model-name"
+                 placeholder="e.g. my_chips_model" value=""/>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Base weights</label>
+          <select class="form-select" id="base-model">
+            <option value="yolov8n.pt">yolov8n — Nano (fastest, smallest)</option>
+            <option value="yolov8s.pt">yolov8s — Small (balanced)</option>
+            <option value="yolov8m.pt">yolov8m — Medium (most accurate)</option>
+          </select>
+        </div>
+
+        <div class="form-group" style="grid-column:1/-1">
+          <label class="form-label">Training epochs</label>
+          <div class="slider-row">
+            <input type="range" id="epoch-slider" min="10" max="100" value="30"
+                   oninput="updateSlider(this,'epoch-val')"
+                   style="--pct:22%">
+            <div class="slider-val" id="epoch-val">30</div>
+          </div>
+          <div style="font-size:12px;color:var(--muted);margin-top:8px">
+            ~30 epochs is a good starting point for small datasets (&lt; 200 images)
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Training monitor (shown after start) ── -->
+      <div id="monitor" style="display:none">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px">
+          <div>
+            <div style="font-size:16px;font-weight:700" id="monitor-title">Training…</div>
+            <div style="font-size:12px;color:var(--muted)" id="monitor-sub"></div>
+          </div>
+          <div id="status-badge-wrap"></div>
+        </div>
+
+        <div class="progress-wrap">
+          <div class="progress-header">
+            <span class="progress-label">Progress</span>
+            <span class="progress-pct" id="pct-label">0%</span>
+          </div>
+          <div class="progress-bar-bg">
+            <div class="progress-bar" id="progress-bar" style="width:0%"></div>
+          </div>
+        </div>
+
+        <div class="log-box" id="log-box">
+          <span style="color:var(--muted)">Waiting for training to start…</span>
+        </div>
+
+        <div class="actions" id="done-actions" style="display:none;margin-top:20px">
+          <a class="btn btn-green btn-lg" id="btn-download" href="#" target="_blank">
+            ⬇ Download best.pt
+          </a>
+          <button class="btn btn-secondary" onclick="resetAll()">Train Another Model</button>
+        </div>
+      </div>
+
+      <div class="actions" id="start-actions">
+        <button class="btn btn-secondary" onclick="goStep(3)">← Back</button>
+        <button class="btn btn-primary btn-lg" id="btn-start-train" onclick="startTraining()">
+          <span class="spin" id="start-spin" style="display:none"></span>
+          ⚡ Start Training
+        </button>
+      </div>
+
+      <!-- ── Online learning panel (shown after training done) ── -->
+      <div id="online-panel" style="display:none">
+        <div class="card-title" style="font-size:16px;margin-bottom:6px">
+          🔄 Online Learning — Add New Images
+        </div>
+        <div class="card-sub" style="margin-bottom:16px">
+          Upload more unlabeled images → incremental fine-tuning (10 epochs, ~3–5 min)
+        </div>
+        <div class="online-drop" id="online-drop-zone">
+          <input type="file" id="online-file-input" multiple accept=".jpg,.jpeg,.png,.webp"/>
+          <span style="font-size:32px;display:block;margin-bottom:8px">➕</span>
+          <div style="font-weight:600">Drop new product images here</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px">Auto-assigned to nearest cluster · re-trains from last best.pt</div>
+        </div>
+        <div id="online-preview" style="margin-top:14px;display:none">
+          <div class="img-grid" id="online-grid"></div>
+          <div class="actions">
+            <button class="btn btn-green" id="btn-retrain" onclick="startIncremental()">
+              <span class="spin" id="retrain-spin" style="display:none"></span>
+              🔄 Incremental Re-Train
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div><!-- /wrapper -->
+
+<!-- ── Toast container ───────────────────────────────────────────────────── -->
+<div id="toast-wrap"></div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- JavaScript                                                              -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<script>
+/* ── State ──────────────────────────────────────────────────────────────── */
+const STATE = {
+  sessionId:   null,
+  imageCount:  0,
+  nClusters:   5,
+  method:      'kmeans',
+  clusters:    [],    // from cluster-preview API
+  jobId:       null,
+  modelName:   null,
+  pollTimer:   null,
+  onlineFiles: [],
+};
+
+/* ── Helpers ────────────────────────────────────────────────────────────── */
+function toast(msg, type='info', ms=3500) {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById('toast-wrap').appendChild(el);
+  setTimeout(() => el.remove(), ms);
+}
+
+function updateSlider(el, valId) {
+  const min = +el.min, max = +el.max, val = +el.value;
+  const pct = ((val - min) / (max - min) * 100).toFixed(1) + '%';
+  el.style.setProperty('--pct', pct);
+  document.getElementById(valId).textContent = val;
+}
+
+function setMethod(m) {
+  STATE.method = m;
+  document.getElementById('btn-kmeans').classList.toggle('active', m === 'kmeans');
+  document.getElementById('btn-dbscan').classList.toggle('active', m === 'dbscan');
+  document.getElementById('k-slider').closest('.config-block').style.opacity =
+    m === 'dbscan' ? '0.4' : '1';
+}
+
+function goStep(n) {
+  document.querySelectorAll('.step-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById(`panel-${n}`).classList.add('active');
+
+  for (let i = 1; i <= 4; i++) {
+    const dot  = document.getElementById(`dot-${i}`);
+    const line = document.getElementById(`line-${i}`);
+    if (i < n) {
+      dot.classList.add('done'); dot.classList.remove('active');
+      if (line) line.classList.add('done');
+    } else if (i === n) {
+      dot.classList.add('active'); dot.classList.remove('done');
+    } else {
+      dot.classList.remove('active','done');
+      if (line) line.classList.remove('done');
+    }
+  }
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function clusterColor(i) {
+  return `cc-${i % 10}`;
+}
+
+/* ── Step 1: Upload ─────────────────────────────────────────────────────── */
+const dropZone   = document.getElementById('drop-zone');
+const fileInput  = document.getElementById('file-input');
+
+dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('dragover');
+  handleUpload(e.dataTransfer.files);
+});
+fileInput.addEventListener('change', e => handleUpload(e.target.files));
+
+async function handleUpload(files) {
+  if (!files || !files.length) return;
+  const fd = new FormData();
+  for (const f of files) fd.append('images', f);
+
+  dropZone.querySelector('.dz-label').textContent = 'Uploading…';
+
+  try {
+    const r = await fetch('/upload', { method:'POST', body:fd });
+    const d = await r.json();
+    if (d.error) { toast(d.error,'error'); return; }
+
+    STATE.sessionId  = d.session_id;
+    STATE.imageCount = d.image_count;
+
+    // Populate preview
+    const grid = document.getElementById('preview-grid');
+    grid.innerHTML = '';
+    d.previews.forEach(b64 => {
+      const img = document.createElement('img');
+      img.src = `data:image/jpeg;base64,${b64}`;
+      grid.appendChild(img);
+    });
+    document.getElementById('img-count-text').textContent =
+      `${d.image_count} image${d.image_count !== 1 ? 's' : ''} ready`;
+    document.getElementById('preview-section').style.display = 'block';
+    document.getElementById('btn-next-1').disabled = false;
+    dropZone.querySelector('.dz-label').textContent =
+      'Drop more images or a .zip here';
+    toast(`✅ ${d.image_count} images uploaded`,'success');
+  } catch(e) {
+    toast('Upload failed: ' + e.message, 'error');
+    dropZone.querySelector('.dz-label').textContent = 'Drop images or a .zip here';
+  }
+}
+
+/* ── Step 2: Clustering ─────────────────────────────────────────────────── */
+async function runClustering() {
+  const btn  = document.getElementById('btn-analyze');
+  const spin = document.getElementById('analyze-spin');
+  btn.disabled = true;
+  spin.style.display = 'inline-block';
+  btn.childNodes[btn.childNodes.length-1].textContent = ' Analyzing…';
+
+  const k = +document.getElementById('k-slider').value;
+  STATE.nClusters = k;
+
+  try {
+    const r = await fetch('/cluster-preview', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        session_id: STATE.sessionId,
+        n_clusters: k,
+        method:     STATE.method,
+      }),
+    });
+    const d = await r.json();
+    if (d.error) { toast(d.error,'error'); return; }
+
+    STATE.clusters  = d.clusters;
+    STATE.nClusters = d.n_clusters;
+    renderClusterPreview(d);
+    goStep(3);
+    toast(`Found ${d.n_clusters} clusters from ${d.stats.total_patches} patches`, 'success', 4000);
+  } catch(e) {
+    toast('Clustering failed: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    spin.style.display = 'none';
+    btn.childNodes[btn.childNodes.length-1].textContent = ' Analyze Images';
+  }
+}
+
+function renderClusterPreview(data) {
+  // Stats row
+  const statsRow = document.getElementById('stats-row');
+  statsRow.innerHTML = `
+    <div class="stat-pill">Clusters found <span class="val">${data.n_clusters}</span></div>
+    <div class="stat-pill">Total patches <span class="val">${data.stats.total_patches}</span></div>
+    <div class="stat-pill">Images processed <span class="val">${data.stats.images_processed}</span></div>
+  `;
+
+  // Cluster cards
+  const grid = document.getElementById('cluster-grid');
+  grid.innerHTML = '';
+  data.clusters.forEach(cl => {
+    const thumbsHtml = cl.thumbnails.length
+      ? cl.thumbnails.map(t =>
+          `<img src="data:image/jpeg;base64,${t}" alt="cluster ${cl.id}">`
+        ).join('')
+      : `<div style="width:70px;height:52px;background:rgba(255,255,255,0.05);border-radius:6px;display:grid;place-items:center;font-size:10px;color:var(--muted)">No preview</div>`;
+
+    const card = document.createElement('div');
+    card.className = 'cluster-card';
+    card.innerHTML = `
+      <div class="cluster-id ${clusterColor(cl.id)}">${cl.id}</div>
+      <div class="cluster-thumbs">${thumbsHtml}</div>
+      <div style="flex:0 0 auto">
+        <input type="text" class="cluster-name-input" id="cname-${cl.id}"
+               value="${cl.suggested_name}" placeholder="class name"
+               data-id="${cl.id}"/>
+        <div class="cluster-count" style="margin-top:5px">${cl.count} patches</div>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+/* ── Step 4: Start training ─────────────────────────────────────────────── */
+async function startTraining() {
+  const modelName = document.getElementById('model-name').value.trim() ||
+    `model_${Date.now()}`;
+  const epochs    = +document.getElementById('epoch-slider').value;
+  const baseModel = document.getElementById('base-model').value;
+
+  // Collect class names from cluster inputs
+  const classNames = STATE.clusters.map(cl =>
+    (document.getElementById(`cname-${cl.id}`)?.value || `class_${cl.id}`).trim()
+  );
+
+  if (classNames.length === 0) {
+    toast('No clusters found. Go back and analyze first.', 'error');
+    return;
+  }
+
+  const btn  = document.getElementById('btn-start-train');
+  const spin = document.getElementById('start-spin');
+  btn.disabled = true;
+  spin.style.display = 'inline-block';
+
+  try {
+    const r = await fetch('/start-training', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        session_id:  STATE.sessionId,
+        model_name:  modelName,
+        class_names: classNames,
+        epochs,
+        base_model:  baseModel,
+      }),
+    });
+    const d = await r.json();
+    if (d.error) { toast(d.error,'error'); btn.disabled=false; spin.style.display='none'; return; }
+
+    STATE.jobId     = d.job_id;
+    STATE.modelName = d.model_name;
+
+    // Switch to monitor UI
+    document.getElementById('train-config-form').style.display = 'none';
+    document.getElementById('start-actions').style.display     = 'none';
+    document.getElementById('monitor').style.display           = 'block';
+    document.getElementById('monitor-title').textContent       = `Training: ${modelName}`;
+    document.getElementById('monitor-sub').textContent         =
+      `${classNames.length} classes · ${epochs} epochs · ${baseModel}`;
+
+    startPolling(d.job_id, d.model_name);
+    toast('Training started in background 🚀', 'success');
+  } catch(e) {
+    toast('Failed to start training: ' + e.message, 'error');
+    btn.disabled = false; spin.style.display = 'none';
+  }
+}
+
+/* ── Polling ────────────────────────────────────────────────────────────── */
+function startPolling(jobId, modelName) {
+  clearInterval(STATE.pollTimer);
+  STATE.pollTimer = setInterval(() => pollStatus(jobId, modelName), 2000);
+  pollStatus(jobId, modelName);
+}
+
+async function pollStatus(jobId, modelName) {
+  try {
+    const r = await fetch(`/status/${jobId}`);
+    const d = await r.json();
+    if (d.error) return;
+
+    updateMonitor(d, modelName);
+    if (d.status === 'done' || d.status === 'failed') {
+      clearInterval(STATE.pollTimer);
+    }
+  } catch(e) { /* ignore network blips */ }
+}
+
+function updateMonitor(job, modelName) {
+  const pct = job.progress || 0;
+
+  // Progress bar
+  document.getElementById('progress-bar').style.width = pct + '%';
+  document.getElementById('pct-label').textContent    = pct + '%';
+
+  // Status badge
+  const badgeWrap = document.getElementById('status-badge-wrap');
+  const s = job.status;
+  const icons = {running:'🟣',done:'🟢',failed:'🔴',pending:'🟡'};
+  badgeWrap.innerHTML = `
+    <span class="status-badge ${s}">
+      ${s === 'running' ? '<span class="pulse"></span>' : (icons[s]||'')}
+      ${s.charAt(0).toUpperCase()+s.slice(1)}
+    </span>`;
+
+  // Log
+  const logBox = document.getElementById('log-box');
+  if (job.log && job.log.length) {
+    logBox.innerHTML = job.log.map(line => {
+      if (line.includes('✅') || line.includes('complete')) return `<div class="log-ok">${escHtml(line)}</div>`;
+      if (line.includes('❌') || line.includes('ERROR'))    return `<div class="log-err">${escHtml(line)}</div>`;
+      if (line.includes('Epoch'))                           return `<div class="log-ep">${escHtml(line)}</div>`;
+      return `<div>${escHtml(line)}</div>`;
+    }).join('');
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  // Done / failed UI
+  if (s === 'done') {
+    document.getElementById('done-actions').style.display = 'flex';
+    document.getElementById('btn-download').href = `/download/${modelName}`;
+    document.getElementById('online-panel').style.display = 'block';
+    document.getElementById('progress-bar').style.background =
+      'linear-gradient(90deg,var(--green),#059669)';
+    toast('🎉 Model trained successfully!', 'success', 5000);
+  } else if (s === 'failed') {
+    document.getElementById('progress-bar').style.background =
+      'linear-gradient(90deg,var(--red),#dc2626)';
+    toast('Training failed. Check the log for details.', 'error', 6000);
+  }
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+/* ── Online learning ────────────────────────────────────────────────────── */
+const onlineDrop = document.getElementById('online-drop-zone');
+const onlineInput = document.getElementById('online-file-input');
+
+onlineDrop.addEventListener('dragover',  e => { e.preventDefault(); onlineDrop.classList.add('dragover'); });
+onlineDrop.addEventListener('dragleave', () => onlineDrop.classList.remove('dragover'));
+onlineDrop.addEventListener('drop', e => {
+  e.preventDefault(); onlineDrop.classList.remove('dragover');
+  handleOnlineFiles(e.dataTransfer.files);
+});
+onlineInput.addEventListener('change', e => handleOnlineFiles(e.target.files));
+
+function handleOnlineFiles(files) {
+  if (!files || !files.length) return;
+  STATE.onlineFiles = [...files];
+  const grid = document.getElementById('online-grid');
+  grid.innerHTML = '';
+  [...files].slice(0,8).forEach(f => {
+    const url = URL.createObjectURL(f);
+    const img = document.createElement('img');
+    img.src = url;
+    grid.appendChild(img);
+  });
+  document.getElementById('online-preview').style.display = 'block';
+  toast(`${files.length} new images selected`, 'info');
+}
+
+async function startIncremental() {
+  if (!STATE.onlineFiles.length) { toast('No files selected','error'); return; }
+
+  const btn  = document.getElementById('btn-retrain');
+  const spin = document.getElementById('retrain-spin');
+  btn.disabled = true; spin.style.display = 'inline-block';
+
+  const fd = new FormData();
+  STATE.onlineFiles.forEach(f => fd.append('images', f));
+  fd.append('job_id',     STATE.jobId);
+  fd.append('model_name', STATE.modelName);
+
+  try {
+    const r = await fetch('/add-images', { method:'POST', body:fd });
+    const d = await r.json();
+    if (d.error) { toast(d.error,'error'); return; }
+
+    STATE.jobId = d.job_id;
+
+    // Reset monitor for new incremental job
+    document.getElementById('progress-bar').style.width = '0%';
+    document.getElementById('pct-label').textContent    = '0%';
+    document.getElementById('log-box').innerHTML        = '';
+    document.getElementById('done-actions').style.display = 'none';
+    document.getElementById('monitor-title').textContent  = `Incremental Re-Training: ${STATE.modelName}`;
+    document.getElementById('monitor-sub').textContent    = `${d.new_images} new images · 10 epochs fine-tune`;
+
+    startPolling(d.job_id, STATE.modelName);
+    toast(`Incremental training started with ${d.new_images} new images 🔄`, 'success');
+    document.getElementById('online-preview').style.display = 'none';
+    STATE.onlineFiles = [];
+  } catch(e) {
+    toast('Incremental training failed: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false; spin.style.display = 'none';
+  }
+}
+
+/* ── Reset ──────────────────────────────────────────────────────────────── */
+function resetAll() {
+  clearInterval(STATE.pollTimer);
+  Object.assign(STATE, {
+    sessionId:null,imageCount:0,nClusters:5,method:'kmeans',
+    clusters:[],jobId:null,modelName:null,pollTimer:null,onlineFiles:[],
+  });
+  document.getElementById('preview-section').style.display   = 'none';
+  document.getElementById('preview-grid').innerHTML          = '';
+  document.getElementById('btn-next-1').disabled             = true;
+  document.getElementById('train-config-form').style.display = 'grid';
+  document.getElementById('start-actions').style.display     = 'flex';
+  document.getElementById('monitor').style.display           = 'none';
+  document.getElementById('done-actions').style.display      = 'none';
+  document.getElementById('online-panel').style.display      = 'none';
+  document.getElementById('model-name').value                = '';
+  goStep(1);
+}
+
+/* ── Init slider display ────────────────────────────────────────────────── */
+updateSlider(document.getElementById('k-slider'),     'k-val');
+updateSlider(document.getElementById('epoch-slider'), 'epoch-val');
+</script>
+</body>
+</html>
